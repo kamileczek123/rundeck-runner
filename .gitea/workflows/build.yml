@@ -1,0 +1,27 @@
+name: build-and-push
+
+# Builds the runner image and pushes it to the Gitea registry on a v* tag.
+# TODO(owner): confirm the acts runner label and create the REGISTRY_TOKEN secret
+# (scope write:package) in repo settings.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to the Gitea registry
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login forge.example.com -u "${{ gitea.actor }}" --password-stdin
+
+      - name: Build and push
+        run: |
+          TAG="${GIT_REF#refs/tags/}"
+          TAG="${TAG#v}"
+          IMAGE="forge.example.com/example/rundeck-runner:${TAG}"
+          docker build -t "$IMAGE" build/
+          docker push "$IMAGE"
