@@ -12,7 +12,7 @@
       rankOrder: ascending
       successOnEmptyNodeFilter: false
       threadcount: '1'
-    filter: rundeck-runner
+    filter: rundeck-runner-example
   nodesSelectedByDefault: true
   options:
   - name: host

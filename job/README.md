@@ -2,13 +2,13 @@
 
 | File | What |
 | --- | --- |
-| `deploy_stack.yaml` | the job: single node `rundeck-runner`, options host/stacks_ini/stack/action/ref/dry_run, no schedule (manual + API), no notification until n8n exists |
+| `deploy_stack.yaml` | the job: single node `rundeck-runner-example`, options host/stacks_ini/stack/action/ref/dry_run, no schedule (manual + API), no notification until n8n exists |
 | `deploy_stack.sh` | the script: flock, validation order 1–7, ansible-playbook with the runner overrides |
 | `manual_first_stacks.yml` | stacks deployed by hand while migrating to the job (empty now) |
 
 ## How it runs
 
-Rundeck dispatches to the single node `rundeck-runner` (literal filter, per the acme_cf
+Rundeck dispatches to the single node `rundeck-runner-example` (literal filter, per the acme_cf
 convention; `successOnEmptyNodeFilter: false` fails on an empty filter). The script lives in
 the image at `/usr/local/bin/deploy_stack.sh` (COPY from `job/`, build context = repo root).
 Options are passed as separate argv entries; the script never builds a shell string out of them.

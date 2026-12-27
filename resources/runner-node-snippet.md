@@ -1,18 +1,18 @@
 # runner node definition for resources.yml (repo `example/rundeck`)
 
 Add this node to `/home/rundeck/server/data/resources.yml` (copied by hand, owner decision Q1).
-The `deploy_stack` job filters on the nodename `rundeck-runner` (literal filter, per the
+The `deploy_stack` job filters on the nodename `rundeck-runner-example` (literal filter, per the
 acme_cf convention — option-built filters proved unreliable).
 
 ```yaml
-rundeck-runner:
+rundeck-runner-example:
   node-enabled: true
   osFamily: unix
   osName: Linux
   description: deploy runner (Ansible toolchain, second service of the rundeck stack)
   tags: deploy-runner
-  nodename: rundeck-runner
-  hostname: rundeck-runner
+  nodename: rundeck-runner-example
+  hostname: rundeck-runner-example
   username: runner
   ssh-key-storage-path: keys/rundeck-rsa-rsa
 ```
@@ -24,7 +24,7 @@ trust them before the job can dispatch. ONE command (owner runs it on target.exa
 runner service is up):
 
 ```bash
-docker exec rundeck sh -c 'ssh-keyscan -H rundeck-runner 2>/dev/null >> /home/rundeck/.ssh/known_hosts'
+docker exec rundeck sh -c 'ssh-keyscan -H rundeck-runner-example 2>/dev/null >> /home/rundeck/.ssh/known_hosts'
 ```
 
 ## Target-host attributes (stacks-deploy / stacks-ini)
