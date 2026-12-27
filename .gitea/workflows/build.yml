@@ -20,7 +20,7 @@ jobs:
 
       - name: Build and push
         run: |
-          TAG="${GIT_REF#refs/tags/}"
+          TAG="${GITHUB_REF#refs/tags/}"
           TAG="${TAG#v}"
           IMAGE="forge.example.com/example/rundeck-runner:${TAG}"
           docker build -f build/Dockerfile -t "$IMAGE" .
