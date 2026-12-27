@@ -1,0 +1,84 @@
+#!/bin/sh
+# deploy_stack — deploy or undeploy ONE example/inventory stack from the runner.
+#
+# Options arrive as separate argv entries (Rundeck interpolates ${option.x} into the
+# exec line only); this script never builds a shell string out of them.
+#
+# Validation order (fail fast, one reason at a time):
+#   1. required options present
+#   2. stack not in the denylist (deploying it kills the job or its database)
+#   3. action is deploy|undeploy, dry_run is true|false
+#   4. single execution at a time (flock)
+#   5. clone present / up to date; ref is an ancestor of origin/master
+#   6. ini file exists; stack exists in that ini's group_vars stacks.yml
+#   7. run ansible-playbook with the runner overrides (see PROJECT.md / rel-spec)
+set -eu
+
+DEPLOY_DIR=/home/runner/deploy
+REPO="$DEPLOY_DIR/containers"
+SECRETS=/home/runner/secrets
+LOCK="$DEPLOY_DIR/.deploy.lock"
+INVENTORY_URL=https://https://forge.example.com/inventory.git
+DENYLIST=""
+
+host="" ini="" stack="" action="deploy" ref="origin/master" dry_run="false"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --host)     host="$2";    shift 2 ;;
+    --ini)      ini="$2";     shift 2 ;;
+    --stack)    stack="$2";   shift 2 ;;
+    --action)   action="$2";  shift 2 ;;
+    --ref)      ref="$2";     shift 2 ;;
+    --dry-run)  dry_run="$2"; shift 2 ;;
+    *) echo "deploy_stack: unknown argument $1" >&2; exit 2 ;;
+  esac
+done
+
+# 1. required options
+[ -n "$host" ]  || { echo "deploy_stack: --host is required"  >&2; exit 2; }
+[ -n "$ini" ]   || { echo "deploy_stack: --ini is required"   >&2; exit 2; }
+[ -n "$stack" ] || { echo "deploy_stack: --stack is required" >&2; exit 2; }
+
+# 2. denylist
+for deny in $DENYLIST; do
+  [ "$stack" != "$deny" ] || { echo "deploy_stack: stack '$stack' is on the denylist" >&2; exit 3; }
+done
+
+# 3. enums
+case "$action" in deploy|undeploy) ;; *) echo "deploy_stack: bad --action '$action'" >&2; exit 2 ;; esac
+case "$dry_run" in true|false) ;; *) echo "deploy_stack: bad --dry-run '$dry_run'" >&2; exit 2 ;; esac
+
+# 4. one execution at a time
+mkdir -p "$DEPLOY_DIR"
+exec 9>"$LOCK"
+flock -n 9 || { echo "deploy_stack: another deploy is running" >&2; exit 4; }
+
+# 5. clone + ref
+if [ ! -d "$REPO/.git" ]; then
+  git -c credential.helper="store --file=$SECRETS/gitea-credentials" clone "$INVENTORY_URL" "$REPO"
+fi
+git -C "$REPO" fetch origin --prune --quiet
+git -C "$REPO" merge-base --is-ancestor "$ref" origin/master \
+  || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/master" >&2; exit 5; }
+git -C "$REPO" checkout --detach "$ref" --quiet
+
+# 6. ini + stack present
+[ -f "$REPO/ini/$ini.ini" ] || { echo "deploy_stack: ini '$ini' not found" >&2; exit 6; }
+grep -q "name: $stack\$" "$REPO/group_vars/$ini/stacks.yml" \
+  || { echo "deploy_stack: stack '$stack' not in group_vars/$ini/stacks.yml" >&2; exit 6; }
+
+# 7. run
+cd "$REPO"
+tags="deploy"
+[ "$action" = "undeploy" ] && tags="undeploy,prune"
+check=""
+[ "$dry_run" = "true" ] && check="--check --diff"
+
+echo "deploy_stack: host=$host ini=$ini stack=$stack action=$action ref=$ref dry_run=$dry_run"
+# shellcheck disable=SC2086  # $check is intentionally word-split
+ansible-playbook ./main.yml -i "./ini/$ini.ini" --tags "$tags" $check \
+  -e "{\"containers\": [\"$stack\"], \"fetch_stack_files\": [], \"ansible_become\": false, \"ansible_user\": \"root\", \"infisical_credentials_file\": \"$SECRETS/infisical-credentials.yml\"}" \
+  --vault-password-file "$SECRETS/vault_pass"
+
+echo "deploy_stack: done ($host/$stack/$action)"

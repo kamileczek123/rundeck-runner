@@ -47,8 +47,9 @@ RUN mkdir -p /etc/ssh/hostkeys \
       'HostKey /etc/ssh/hostkeys/ssh_host_ed25519_key' \
       > /etc/ssh/sshd_config.d/50-runner.conf
 
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh
+COPY build/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY job/deploy_stack.sh /usr/local/bin/deploy_stack.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh /usr/local/bin/deploy_stack.sh
 
 # Smoke test: the toolchain works and community.docker is present.
 RUN ansible --version \

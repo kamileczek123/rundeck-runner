@@ -1,14 +1,43 @@
 # job/ — Rundeck `deploy_stack`
 
-Content comes in the next step (`.rel01` scope 9). Planned shape (from the runner plan §2.5):
+| File | What |
+| --- | --- |
+| `deploy_stack.yaml` | the job: single node `rundeck-runner`, options host/ini/stack/action/ref/dry_run, no schedule (manual + API), no notification until n8n exists |
+| `deploy_stack.sh` | the script: flock, validation order 1–7, ansible-playbook with the runner overrides |
+| `manual_first_stacks.yml` | stacks deployed by hand while migrating to the job (empty now) |
 
-- `deploy_stack.yaml` — job in group `deploy`, stable UUID, `executionEnabled`.
-- `deploy_stack.sh` — flock against concurrent deploys; validation order: host has the
-  `containers-deploy` attribute, stack not in the denylist (`rundeck`, `n8n`, `pgsql-example`),
-  ref is an ancestor of `origin/master`; options `host`, `stack`, `action`, `ref`, `dry_run`;
-  no shell interpolation of job options.
-- `manual_first_stacks.yml` — first stacks deployed manually before the job exists.
-- `README.md` — how the job is imported (SCM) and run.
+## How it runs
 
-Notification (n8n webhook) stays DISABLED until the n8n side exists; the webhook URL is read
-from a Rundeck Key Storage path, never hardcoded.
+Rundeck dispatches to the single node `rundeck-runner` (literal filter, per the acme_cf
+convention; `successOnEmptyNodeFilter: false` fails on an empty filter). The script lives in
+the image at `/usr/local/bin/deploy_stack.sh` (COPY from `job/`, build context = repo root).
+Options are passed as separate argv entries; the script never builds a shell string out of them.
+
+## Validation order (deploy_stack.sh)
+
+1. required options present (host, ini, stack)
+2. stack not in the denylist: `rundeck`, `n8n`, `pgsql-example`
+3. action ∈ {deploy, undeploy}; dry_run ∈ {true, false}
+4. flock — one execution at a time
+5. clone present / fetched; `ref` is an ancestor of `origin/master`
+6. `ini/<ini>.ini` exists; stack present in `group_vars/<ini>/stacks.yml`
+7. `ansible-playbook ./main.yml -i ini/<ini>.ini --tags deploy|undeploy,prune [--check --diff]`
+   with overrides: `fetch_stack_files: []`, `ansible_become: false`, `ansible_user: root`,
+   `infisical_credentials_file=/home/runner/secrets/infisical-credentials.yml`,
+   `--vault-password-file /home/runner/secrets/vault_pass`
+
+The target host is NOT resolved from node attributes: options `host` and `ini` carry them
+(owner decision), validated inside the script (points 6). Only deployable hosts get the
+`containers-deploy` / `containers-ini` attributes in resources.yml — see
+`../resources/runner-node-snippet.md`.
+
+## Notification (n8n)
+
+DISABLED until the n8n side exists (owner decision Q8). When it exists: read the webhook URL
+from a Rundeck Key Storage path (never hardcoded) and add a `notification` block to the job.
+
+## Import
+
+SCM project `deploy` (meta-configs in repo `example/rundeck`, `deploy/meta-configs/`), resources
+from the same `/home/rundeck/server/data/resources.yml`. The node snippet and the first SSH
+trust command are in `../resources/runner-node-snippet.md`.

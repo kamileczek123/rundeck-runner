@@ -1,0 +1,3 @@
+# Stacks deployed BY HAND before the deploy_stack job exists (or after a failed job).
+# Empty list = nothing pending; add a stack name here while migrating it to the job.
+[]

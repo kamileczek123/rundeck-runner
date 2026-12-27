@@ -1,0 +1,50 @@
+- defaultTab: nodes
+  description: 'Deploy or undeploy one example/inventory stack from the runner (single node).'
+  executionEnabled: true
+  id: 7c1e5a2b-9d34-4f6a-8b21-5e0a3c7d9f42
+  loglevel: INFO
+  name: deploy_stack
+  nodeFilterEditable: false
+  nodefilters:
+    dispatch:
+      excludePrecedence: true
+      keepgoing: false
+      rankOrder: ascending
+      successOnEmptyNodeFilter: false
+      threadcount: '1'
+    filter: rundeck-runner
+  nodesSelectedByDefault: true
+  options:
+  - name: host
+    required: true
+    type: text
+    value: ''
+  - name: ini
+    required: true
+    type: text
+    value: ''
+  - name: stack
+    required: true
+    type: text
+    value: ''
+  - name: action
+    required: false
+    type: text
+    value: deploy
+  - name: ref
+    required: false
+    type: text
+    value: origin/master
+  - name: dry_run
+    required: false
+    type: text
+    value: 'false'
+  plugins:
+    ExecutionLifecycle: {}
+  scheduleEnabled: false
+  sequence:
+    commands:
+    - description: deploy_stack
+      exec: /usr/local/bin/deploy_stack.sh --host ${option.host} --ini ${option.ini} --stack ${option.stack} --action ${option.action} --ref ${option.ref} --dry-run ${option.dry_run}
+    keepgoing: false
+    strategy: node-first
