@@ -25,7 +25,12 @@ RUN pip install --no-cache-dir ansible==12.1.0
 # already provides 4.8.2, drop this RUN.
 ENV ANSIBLE_COLLECTIONS_PATH=/opt/ansible/collections
 RUN mkdir -p "${ANSIBLE_COLLECTIONS_PATH}" \
- && ansible-galaxy collection install 'community.docker==4.8.2'
+ && ok=0 \
+ && for i in 1 2 3 4 5; do \
+      if ansible-galaxy collection install 'community.docker==4.8.2'; then ok=1; break; fi; \
+      echo "galaxy install attempt $i failed, retrying in 15s"; sleep 15; \
+    done; \
+    [ "$ok" = 1 ]
 
 # Login user for sshd (uid/gid 1000 — matches the owner of the Rundeck key files mounted
 # into the runner). The sshd master still runs as root (it binds :22); AllowUsers limits
