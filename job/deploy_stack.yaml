@@ -19,7 +19,7 @@
     required: true
     type: text
     value: ''
-  - name: ini
+  - name: stacks_ini
     required: true
     type: text
     value: ''
@@ -45,6 +45,6 @@
   sequence:
     commands:
     - description: deploy_stack
-      exec: /usr/local/bin/deploy_stack.sh --host ${option.host} --ini ${option.ini} --stack ${option.stack} --action ${option.action} --ref ${option.ref} --dry-run ${option.dry_run}
+      exec: /usr/local/bin/deploy_stack.sh --host ${option.host} --stacks-ini ${option.stacks_ini} --stack ${option.stack} --action ${option.action} --ref ${option.ref} --dry-run ${option.dry_run}
     keepgoing: false
     strategy: node-first

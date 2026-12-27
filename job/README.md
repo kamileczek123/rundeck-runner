@@ -2,7 +2,7 @@
 
 | File | What |
 | --- | --- |
-| `deploy_stack.yaml` | the job: single node `rundeck-runner`, options host/ini/stack/action/ref/dry_run, no schedule (manual + API), no notification until n8n exists |
+| `deploy_stack.yaml` | the job: single node `rundeck-runner`, options host/stacks_ini/stack/action/ref/dry_run, no schedule (manual + API), no notification until n8n exists |
 | `deploy_stack.sh` | the script: flock, validation order 1–7, ansible-playbook with the runner overrides |
 | `manual_first_stacks.yml` | stacks deployed by hand while migrating to the job (empty now) |
 
@@ -15,20 +15,20 @@ Options are passed as separate argv entries; the script never builds a shell str
 
 ## Validation order (deploy_stack.sh)
 
-1. required options present (host, ini, stack)
+1. required options present (host, stacks_ini, stack)
 2. stack not in the denylist: `rundeck`, `n8n`, `pgsql-example`
 3. action ∈ {deploy, undeploy}; dry_run ∈ {true, false}
 4. flock — one execution at a time
 5. clone present / fetched; `ref` is an ancestor of `origin/master`
-6. `ini/<ini>.ini` exists; stack present in `group_vars/<ini>/stacks.yml`
-7. `ansible-playbook ./main.yml -i ini/<ini>.ini --tags deploy|undeploy,prune [--check --diff]`
+6. `ini/<stacks_ini>.ini` exists; stack present in `group_vars/<stacks_ini>/stacks.yml`
+7. `ansible-playbook ./main.yml -i ini/<stacks_ini>.ini --tags deploy|undeploy,prune [--check --diff]`
    with overrides: `fetch_stack_files: []`, `ansible_become: false`, `ansible_user: root`,
    `infisical_credentials_file=/home/runner/secrets/infisical-credentials.yml`,
    `--vault-password-file /home/runner/secrets/vault_pass`
 
-The target host is NOT resolved from node attributes: options `host` and `ini` carry them
+The target host is NOT resolved from node attributes: options `host` and `stacks_ini` carry them
 (owner decision), validated inside the script (points 6). Only deployable hosts get the
-`containers-deploy` / `containers-ini` attributes in resources.yml — see
+`stacks-deploy` / `stacks-ini` attributes in resources.yml — see
 `../resources/runner-node-snippet.md`.
 
 ## Notification (n8n)

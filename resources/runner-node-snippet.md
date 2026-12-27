@@ -27,17 +27,18 @@ runner service is up):
 docker exec rundeck sh -c 'ssh-keyscan -H rundeck-runner 2>/dev/null >> /home/rundeck/.ssh/known_hosts'
 ```
 
-## Target-host attributes (containers-deploy / containers-ini)
+## Target-host attributes (stacks-deploy / stacks-ini)
 
-The job does NOT read node attributes for the target: options `host` and `ini` carry them
+The job does NOT read node attributes for the target: options `host` and `stacks_ini` carry them
 (owner decision: option values, validated inside the script — ini file + stack presence).
 Only hosts that should be deployable get the attributes in resources.yml:
 
 ```yaml
 # per deployable host node:
-containers-deploy: true
-containers-ini: <domain>/<host>   # e.g. xx/example -> ini/xx/example.ini
+stacks-deploy: true
+stacks-ini: <domain>/<host>   # e.g. xx/example -> ini/xx/example.ini
 ```
 
-`juno.pa` and `kmbp16.pa` stay OUT (Q3/Q4). The `prod1.pa` / `ampf.fr` mapping (Q2) is
-UNRESOLVED — propose the exact ini↔resources mapping and ask the owner before writing it.
+`juno.pa` and `kmbp16.pa` stay OUT (Q3/Q4). The `prod1.pa` / `ampf.fr` mapping (Q2):
+- `prod1.barti.uk` is a DIFFERENT machine than `prod1.pa` → skip (no node for `prod1.barti.uk`).
+- `ampf.fr` = `fr.pyknix.com` (same machine) → node `ampf.fr` has SSH hostname `fr.pyknix.com:25422`.
