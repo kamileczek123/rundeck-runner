@@ -24,13 +24,11 @@ RUN pip install --no-cache-dir ansible==12.1.0
 # VERIFY on the Mac (`ansible-galaxy collection list community.docker`): if the bundle
 # already provides 4.8.2, drop this RUN.
 ENV ANSIBLE_COLLECTIONS_PATH=/opt/ansible/collections
+# galaxy.ansible.com returned 503 globally on 2026-12-27; install from the pinned git
+# tag instead (git is already in the image). Switch back to the galaxy name once the
+# service is stable again.
 RUN mkdir -p "${ANSIBLE_COLLECTIONS_PATH}" \
- && ok=0 \
- && for i in 1 2 3 4 5; do \
-      if ansible-galaxy collection install 'community.docker==4.8.2'; then ok=1; break; fi; \
-      echo "galaxy install attempt $i failed, retrying in 15s"; sleep 15; \
-    done; \
-    [ "$ok" = 1 ]
+ && ansible-galaxy collection install 'git+https://github.com/ansible-collections/community.docker.git,4.8.2'
 
 # Login user for sshd (uid/gid 1000 — matches the owner of the Rundeck key files mounted
 # into the runner). The sshd master still runs as root (it binds :22); AllowUsers limits
