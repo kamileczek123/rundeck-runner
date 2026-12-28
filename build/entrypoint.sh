@@ -27,13 +27,14 @@ chmod 700 "$RUNNER_SSH"
 #   site_url: https://<infisical>
 #   project_id: <uuid>
 #   environment: <slug>
+#   secret_path: /xx/example/rundeck-runner-example   (folder path; default "/")
 #   client_id: <machine identity client id>
 #   client_secret: <machine identity client secret>
 # At start we login (universal auth), fetch three secrets and write them into the
 # container layer (NOT the bind mount), chmod 600 runner:runner:
-#   /home/runner/.vault_pass
-#   /home/runner/.gitea-credentials
-#   /home/runner/.infisical-credentials.yml
+#   /home/runner/.vault_pass        (Infisical secret: ansible_vault_pass)
+#   /home/runner/.gitea-credentials (Infisical secret: gitea_credentials)
+#   /home/runner/.infisical-credentials.yml (Infisical secret: infisical_credentials_yml)
 # Values are written verbatim (no added newline — vault_pass must stay byte-exact).
 # Missing bootstrap => warn and continue (sshd still serves; deploy_stack fails with a
 # clear message). Bootstrap present but fetch fails => die loudly.
@@ -46,6 +47,7 @@ boot = yaml.safe_load(open(sys.argv[1]))
 site = boot["site_url"].rstrip("/")
 proj = boot["project_id"]
 env = boot["environment"]
+spath = boot.get("secret_path", "/")
 
 req = urllib.request.Request(
     site + "/api/v1/auth/universal-auth/login",
@@ -56,7 +58,8 @@ req = urllib.request.Request(
 token = json.load(urllib.request.urlopen(req, timeout=30))["accessToken"]
 
 def fetch(name):
-    url = f"{site}/api/v4/secrets/{name}?projectId={proj}&environment={env}"
+    url = (f"{site}/api/v4/secrets/{name}?projectId={proj}"
+           f"&environment={env}&secretPath={spath}")
     req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
     data = json.load(urllib.request.urlopen(req, timeout=30))
     sec = data.get("secret", data)
@@ -65,7 +68,7 @@ def fetch(name):
     return sec
 
 targets = {
-    "vault_pass": "/home/runner/.vault_pass",
+    "ansible_vault_pass": "/home/runner/.vault_pass",
     "gitea_credentials": "/home/runner/.gitea-credentials",
     "infisical_credentials_yml": "/home/runner/.infisical-credentials.yml",
 }
