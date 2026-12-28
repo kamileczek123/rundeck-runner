@@ -8,15 +8,19 @@
 #   1. required options present
 #   2. stack not in the denylist (deploying it kills the job or its database)
 #   3. action is deploy|undeploy, dry_run is true|false
-#   4. single execution at a time (flock)
-#   5. clone present / up to date; ref is an ancestor of origin/master
-#   6. ini file exists; stack exists in that ini's group_vars stacks.yml
-#   7. run ansible-playbook with the runner overrides (see PROJECT.md / rel-spec)
+#   4. secrets bootstrapped by the entrypoint (Infisical -> container-internal files)
+#   5. single execution at a time (flock)
+#   6. clone present / up to date; ref is an ancestor of origin/master
+#   7. ini file exists; stack exists in that ini's group_vars stacks.yml
+#   8. run ansible-playbook with the runner overrides (see PROJECT.md / rel-spec)
 set -eu
 
 DEPLOY_DIR=/home/runner/deploy
 REPO="$DEPLOY_DIR/containers"
-SECRETS=/home/runner/secrets
+# secrets live in the container layer, written by the entrypoint from Infisical at start
+VAULT_PASS=/home/runner/.vault_pass
+GIT_CREDENTIALS=/home/runner/.gitea-credentials
+INFISICAL_CRED=/home/runner/.infisical-credentials.yml
 LOCK="$DEPLOY_DIR/.deploy.lock"
 INVENTORY_URL=https://https://forge.example.com/inventory.git
 DENYLIST=""
@@ -49,26 +53,31 @@ done
 case "$action" in deploy|undeploy) ;; *) echo "deploy_stack: bad --action '$action'" >&2; exit 2 ;; esac
 case "$dry_run" in true|false) ;; *) echo "deploy_stack: bad --dry-run '$dry_run'" >&2; exit 2 ;; esac
 
-# 4. one execution at a time
+# 4. secrets bootstrapped by the entrypoint (Infisical -> container-internal files)
+for f in "$VAULT_PASS" "$GIT_CREDENTIALS" "$INFISICAL_CRED"; do
+  [ -f "$f" ] || { echo "deploy_stack: missing $f (entrypoint secrets bootstrap from Infisical)" >&2; exit 7; }
+done
+
+# 5. one execution at a time
 mkdir -p "$DEPLOY_DIR"
 exec 9>"$LOCK"
 flock -n 9 || { echo "deploy_stack: another deploy is running" >&2; exit 4; }
 
-# 5. clone + ref
+# 6. clone + ref
 if [ ! -d "$REPO/.git" ]; then
-  git -c credential.helper="store --file=$SECRETS/gitea-credentials" clone "$INVENTORY_URL" "$REPO"
+  git -c credential.helper="store --file=$GIT_CREDENTIALS" clone "$INVENTORY_URL" "$REPO"
 fi
 git -C "$REPO" fetch origin --prune --quiet
 git -C "$REPO" merge-base --is-ancestor "$ref" origin/master \
   || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/master" >&2; exit 5; }
 git -C "$REPO" checkout --detach "$ref" --quiet
 
-# 6. ini + stack present
+# 7. ini + stack present
 [ -f "$REPO/ini/$stacks_ini.ini" ] || { echo "deploy_stack: ini '$stacks_ini' not found" >&2; exit 6; }
 grep -q "name: $stack\$" "$REPO/group_vars/$stacks_ini/stacks.yml" \
   || { echo "deploy_stack: stack '$stack' not in group_vars/$stacks_ini/stacks.yml" >&2; exit 6; }
 
-# 7. run
+# 8. run
 cd "$REPO"
 tags="deploy"
 [ "$action" = "undeploy" ] && tags="undeploy,prune"
@@ -78,7 +87,7 @@ check=""
 echo "deploy_stack: host=$host stacks_ini=$stacks_ini stack=$stack action=$action ref=$ref dry_run=$dry_run"
 # shellcheck disable=SC2086  # $check is intentionally word-split
 ansible-playbook ./main.yml -i "./ini/$stacks_ini.ini" --tags "$tags" $check \
-  -e "{\"containers\": [\"$stack\"], \"fetch_stack_files\": [], \"ansible_become\": false, \"ansible_user\": \"root\", \"infisical_credentials_file\": \"$SECRETS/infisical-credentials.yml\"}" \
-  --vault-password-file "$SECRETS/vault_pass"
+  -e "{\"containers\": [\"$stack\"], \"fetch_stack_files\": [], \"ansible_become\": false, \"ansible_user\": \"root\", \"infisical_credentials_file\": \"$INFISICAL_CRED\"}" \
+  --vault-password-file "$VAULT_PASS"
 
 echo "deploy_stack: done ($host/$stack/$action)"
