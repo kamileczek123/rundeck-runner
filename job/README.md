@@ -13,28 +13,22 @@ convention; `successOnEmptyNodeFilter: false` fails on an empty filter). The scr
 the image at `/usr/local/bin/deploy_stack.sh` (COPY from `job/`, build context = repo root).
 Options are passed as separate argv entries; the script never builds a shell string out of them.
 
-## Secrets bootstrap (Infisical -> container-internal files)
+## Secrets (deploy-time rendering from Infisical)
 
-No secret lives on the host except ONE bootstrap file (bind mount, dir 0700 / file 0600,
-owner 1000): `/home/runner/secrets/infisical-bootstrap.yml`:
+The runner credentials are NOT in the image and NOT typed by hand: the containers stack
+`files/xx/example/rundeck-runner-example/vars.yml` declares `infisical_secrets` (project
+`00000000-…`, env `prod`, path `/xx/example/<stack>`) and `stack_templates` render three files
+into the host secrets dir (`/files/rundeck-runner-example/home/runner/secrets/`, 0600, owner 1000),
+bind-mounted as `/home/runner/secrets` in the container:
 
-```yaml
-site_url: https://<infisical>
-project_id: <uuid>
-environment: <slug>
-secret_path: /xx/example/rundeck-runner-example   # folder path; default "/"
-client_id: <machine identity client id>
-client_secret: <machine identity client secret>
-```
+| rendered file | Infisical secret key |
+| --- | --- |
+| `vault_pass` | `ansible_vault_pass` (byte-exact, no added newline) |
+| `gitea-credentials` | `gitea_credentials` (git credential store line) |
+| `infisical-credentials.yml` | `infisical_client_id` + `infisical_client_secret` |
 
-At container start the entrypoint logs in (universal auth, `POST /api/v1/auth/universal-auth/login`),
-fetches three secrets (`ansible_vault_pass`, `gitea_credentials`, `infisical_credentials_yml`) from
-`GET /api/v4/secrets/<name>?projectId=…&environment=…` and writes them verbatim into the
-container layer (NOT the bind mount), chmod 600 runner:runner:
-`/home/runner/.vault_pass`, `/home/runner/.gitea-credentials`,
-`/home/runner/.infisical-credentials.yml`. Missing bootstrap => warn and continue;
-bootstrap present but fetch fails => the container dies loudly. `deploy_stack.sh` re-checks
-the three files (validation step 4) and fails with a clear message if absent.
+Rotation = update the secret in Infisical and re-run the stack deploy. `deploy_stack.sh`
+re-checks the three files (validation step 4) and fails with a clear message if absent.
 
 ## Validation order (deploy_stack.sh)
 
