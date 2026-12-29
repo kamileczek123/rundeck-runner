@@ -71,6 +71,33 @@ git -C "$REPO" merge-base --is-ancestor "$ref" origin/master \
   || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/master" >&2; exit 5; }
 git -C "$REPO" checkout --detach "$ref" --quiet
 
+# 6b. framework roles (public GitHub repo; the containers repo resolves
+#     include_role: docker/compose through it)
+FW="$DEPLOY_DIR/container-stack-deployer"
+if [ ! -d "$FW/.git" ]; then
+  git clone https://github.com/kamileczek123/container-stack-deployer.git "$FW"
+else
+  git -C "$FW" fetch origin --prune --quiet
+  git -C "$FW" checkout --detach origin/HEAD --quiet
+fi
+
+# 6c. runner-specific ansible.cfg: the repo cfg is Mac-oriented (become_ask_pass
+#     prompts with no tty, vault_password_file and roles_path are Mac paths)
+cat > /home/runner/ansible-runner.cfg <<'CFG'
+[defaults]
+roles_path = /home/runner/deploy/container-stack-deployer/roles
+remote_user = root
+gathering = smart
+stdout_callback = default
+result_format = yaml
+[ssh_connection]
+pipelining = True
+ssh_args = -o ConnectTimeout=60 -o ConnectionAttempts=3 -o PreferredAuthentications=publickey
+[privilege_escalation]
+become = False
+CFG
+export ANSIBLE_CONFIG=/home/runner/ansible-runner.cfg
+
 # 7. ini + stack present
 [ -f "$REPO/ini/$stacks_ini.ini" ] || { echo "deploy_stack: ini '$stacks_ini' not found" >&2; exit 6; }
 grep -q "name: $stack\$" "$REPO/group_vars/$stacks_ini/stacks.yml" \
@@ -86,7 +113,7 @@ check=""
 echo "deploy_stack: host=$host stacks_ini=$stacks_ini stack=$stack action=$action ref=$ref dry_run=$dry_run"
 # shellcheck disable=SC2086  # $check is intentionally word-split
 ansible-playbook ./main.yml -i "./ini/$stacks_ini.ini" --tags "$tags" $check \
-  -e "{\"containers\": [\"$stack\"], \"fetch_stack_files\": [], \"ansible_become\": false, \"ansible_user\": \"root\", \"infisical_credentials_file\": \"$SECRETS/infisical-credentials.yml\"}" \
+  -e "{\"host\": \"$host\", \"containers\": [\"$stack\"], \"fetch_stack_files\": [], \"ansible_become\": false, \"ansible_user\": \"root\", \"infisical_credentials_file\": \"$SECRETS/infisical-credentials.yml\"}" \
   --vault-password-file "$SECRETS/vault_pass"
 
 echo "deploy_stack: done ($host/$stack/$action)"
