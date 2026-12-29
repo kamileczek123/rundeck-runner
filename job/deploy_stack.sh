@@ -66,7 +66,7 @@ flock -n 9 || { echo "deploy_stack: another deploy is running" >&2; exit 4; }
 if [ ! -d "$REPO/.git" ]; then
   git -c credential.helper="store --file=$SECRETS/gitea-credentials" clone "$INVENTORY_URL" "$REPO"
 fi
-git -C "$REPO" fetch origin --prune --quiet
+git -c credential.helper="store --file=$SECRETS/gitea-credentials" -C "$REPO" fetch origin --prune --quiet
 git -C "$REPO" merge-base --is-ancestor "$ref" origin/master \
   || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/master" >&2; exit 5; }
 git -C "$REPO" checkout --detach "$ref" --quiet
