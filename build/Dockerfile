@@ -15,6 +15,11 @@ RUN apt-get update \
  && apt-get clean \
  && rm -rf /var/lib/apt/lists/*
 
+# main.yml pins ansible_python_interpreter=/usr/bin/python3 for every host, including
+# tasks delegated to localhost (the runner itself); python:3.12-slim keeps python in
+# /usr/local/bin, so provide the conventional path as a symlink.
+RUN ln -sf /usr/local/bin/python3 /usr/bin/python3
+
 # Ansible pinned to the Mac version (ansible 12.1.0 -> ansible-core 2.19.3).
 RUN pip install --no-cache-dir ansible==12.1.0
 
