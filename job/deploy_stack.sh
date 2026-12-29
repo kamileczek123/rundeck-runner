@@ -92,7 +92,7 @@ stdout_callback = default
 result_format = yaml
 [ssh_connection]
 pipelining = True
-ssh_args = -o ConnectTimeout=60 -o ConnectionAttempts=3 -o PreferredAuthentications=publickey
+ssh_args = -o ConnectTimeout=60 -o ConnectionAttempts=3 -o PreferredAuthentications=publickey -o StrictHostKeyChecking=accept-new
 [privilege_escalation]
 become = False
 CFG
