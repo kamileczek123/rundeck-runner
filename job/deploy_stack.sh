@@ -1,5 +1,5 @@
 #!/bin/sh
-# deploy_stack — deploy or undeploy ONE example/inventory stack from the runner.
+# deploy_stack — deploy or undeploy ONE stack from the inventory repo, from the runner.
 #
 # Options arrive as separate argv entries (Rundeck interpolates ${option.x} into the
 # exec line only); this script never builds a shell string out of them.
@@ -8,32 +8,34 @@
 #   1. required options present
 #   2. stack not in the denylist (deploying it kills the job or its database)
 #   3. action is deploy|undeploy, dry_run is true|false
-#   4. secrets present (rendered at deploy from Infisical via stack_templates)
+#   4. secrets present (rendered at deploy from the secret store via stack_templates)
 #   5. single execution at a time (flock)
-#   6. clone present / up to date; ref is an ancestor of origin/master
+#   6. inventory clone present / up to date; ref is an ancestor of origin/master;
+#      framework repo cloned / checked out at the pinned ref (option framework_ref)
 #   7. ini file exists; stack exists in that ini's group_vars stacks.yml
 #   8. run ansible-playbook with the runner overrides (see PROJECT.md / rel-spec)
 set -eu
 
 DEPLOY_DIR=/home/runner/deploy
 REPO="$DEPLOY_DIR/containers"
-# secrets rendered at deploy time by the containers stack (stack_templates +
+# secrets rendered at deploy time by the inventory stack (stack_templates +
 # infisical_secrets) into the bind-mounted secrets dir
 SECRETS=/home/runner/secrets
 LOCK="$DEPLOY_DIR/.deploy.lock"
 INVENTORY_URL=https://https://forge.example.com/inventory.git
 DENYLIST=""
 
-host="" stacks_ini="" stack="" action="deploy" ref="origin/master" dry_run="false"
+host="" stacks_ini="" stack="" action="deploy" ref="origin/master" dry_run="false" framework_ref="main"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --host)        host="$2";        shift 2 ;;
-    --stacks-ini)  stacks_ini="$2";  shift 2 ;;
-    --stack)       stack="$2";       shift 2 ;;
-    --action)      action="$2";      shift 2 ;;
-    --ref)         ref="$2";         shift 2 ;;
-    --dry-run)     dry_run="$2";     shift 2 ;;
+    --host)           host="$2";           shift 2 ;;
+    --stacks-ini)     stacks_ini="$2";     shift 2 ;;
+    --stack)          stack="$2";          shift 2 ;;
+    --action)         action="$2";         shift 2 ;;
+    --ref)            ref="$2";            shift 2 ;;
+    --dry-run)        dry_run="$2";        shift 2 ;;
+    --framework-ref)  framework_ref="$2"; shift 2 ;;
     *) echo "deploy_stack: unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -71,14 +73,16 @@ git -C "$REPO" merge-base --is-ancestor "$ref" origin/master \
   || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/master" >&2; exit 5; }
 git -C "$REPO" checkout --detach "$ref" --quiet
 
-# 6b. framework roles (public GitHub repo; the containers repo resolves
-#     include_role: docker/compose through it)
+# 6b. framework roles (public GitHub repo; the inventory repo resolves
+#     include_role: docker/compose through it). URL overridable for forks
+#     (RUNNER_FRAMEWORK_URL); ref pinned per run (option framework_ref).
+FW_URL="${RUNNER_FRAMEWORK_URL:-https://github.com/kamileczek123/container-stack-deployer.git}"
 FW="$DEPLOY_DIR/container-stack-deployer"
 if [ ! -d "$FW/.git" ]; then
-  git clone https://github.com/kamileczek123/container-stack-deployer.git "$FW"
+  git clone --branch "$framework_ref" "$FW_URL" "$FW"
 else
   git -C "$FW" fetch origin --prune --quiet
-  git -C "$FW" checkout --detach origin/HEAD --quiet
+  git -C "$FW" checkout --detach "origin/$framework_ref" --quiet
 fi
 
 # 6c. runner-specific ansible.cfg: the repo cfg is Mac-oriented (become_ask_pass

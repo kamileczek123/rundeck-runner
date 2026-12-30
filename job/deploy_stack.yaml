@@ -39,12 +39,16 @@
     required: false
     type: text
     value: 'false'
+  - name: framework_ref
+    required: false
+    type: text
+    value: main
   plugins:
     ExecutionLifecycle: {}
   scheduleEnabled: false
   sequence:
     commands:
     - description: deploy_stack
-      exec: /usr/local/bin/deploy_stack.sh --host ${option.host} --stacks-ini ${option.stacks_ini} --stack ${option.stack} --action ${option.action} --ref ${option.ref} --dry-run ${option.dry_run}
+      exec: /usr/local/bin/deploy_stack.sh --host ${option.host} --stacks-ini ${option.stacks_ini} --stack ${option.stack} --action ${option.action} --ref ${option.ref} --dry-run ${option.dry_run} --framework-ref ${option.framework_ref}
     keepgoing: false
     strategy: node-first

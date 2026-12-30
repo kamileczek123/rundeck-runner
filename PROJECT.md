@@ -2,31 +2,42 @@
 
 ## Problem
 
-Deploying `example/inventory` stacks requires an Ansible toolchain on a host that Rundeck can
-reach. Doing it from the owner's Mac couples deploys to a laptop. The runner moves the toolchain
-into a container on target.example; Rundeck runs the `deploy_stack` job there; n8n will call the job
-through the Rundeck API later.
+Running infrastructure deployments from a workstation couples every deploy to one laptop: it is
+up when you deploy, it holds the credentials, and nothing else can trigger or extend the
+automation. The runner moves the toolchain into a container on a server that Rundeck can reach;
+Rundeck (or anything that can call the Rundeck API) triggers deploys; the runner stays stateless
+between runs.
 
 ## Decisions
 
-- Image name `rundeck-runner` (not `deploy-runner`) — owner correction 2026-12-27.
-- This repo holds the WHOLE runner project: build context + job + resources fragment.
-- Remote for now: Gitea `example/rundeck-runner`; later GitHub `kamileczek123/rundeck-runner`
-  with a release as the source of truth.
-- Build context lives here with a CI pipeline pushing to `forge.example.com/example/rundeck-runner`;
-  the containers repo only pins the image tag.
-- `wud.link.template` in containers points at this repo's releases.
-- Out of scope: n8n, WUD, LLM, editing `stacks.yml`, WUD/links cleanup.
+- The image carries ONLY the toolchain (Ansible, git, ssh, sshd). Inventory, secrets, host names
+  and framework code live outside the image.
+- One repo holds the whole runner project: build context, job definition, job script, resources
+  snippet, docs. The inventory repo only pins the image tag and declares the stack.
+- Secrets are rendered at stack deploy time from the secret store (deploy-time rendering), not
+  baked into the image and not fetched by the entrypoint at container start. Rotation is a
+  secret-store update plus a stack redeploy.
+- The runner host key is pinned from the secret store so wipe + fresh deploy reproduces it;
+  Rundeck verifies it through a per-runner `known_hosts` file.
+- Runner → target host keys use TOFU (`accept-new`) with a persisted `known_hosts`.
+- The job takes `host` and inventory path as OPTIONS (validated in the script), not from node
+  attributes: one node per runner, many deployable targets.
+- Notifications (e.g. n8n) are added later through the Rundeck API/webhook, never hardcoded.
 
 ## Roadmap
 
 | Release | Scope |
 | --- | --- |
-| `.rel01` | repo skeleton: build context (renamed), CI, docs; containers activation diff |
-| next | job `deploy_stack` (YAML + shell), resources fragment, Q2 mapping (prod1/ampf) |
-| `1.0.0` | first image tag + containers deploy of the runner service |
+| `1.0.0` | image + CI + job skeleton |
+| `1.1.0`–`1.3.0` | deploy-time secret rendering, credential helper on fetch, runner-local ansible config + framework clone |
+| `1.4.0` | `/usr/bin/python3` symlink for localhost-delegated tasks |
+| `1.5.0` | TOFU for runner → targets; pinned host key + per-runner known_hosts (inventory repo side) |
+| next | public GitHub release; additional layers (n8n, linux machines, terraform) |
 
 ## Glossary
 
-- **runner** — the `rundeck-runner` container/service on target.example.
-- **deploy_stack** — the Rundeck job that runs `ansible-playbook main.yml --tags deploy` for one stack.
+- **runner** — the `rundeck-runner` container/service on a deploy host.
+- **inventory repo** — the repo with `ini/`, `group_vars/`, `files/` and the playbook entrypoint
+  that the runner clones and executes.
+- **layer** — an automation domain executed through the runner (containers today; more later).
+- **deploy_stack** — the Rundeck job that runs the inventory playbook for one stack.
