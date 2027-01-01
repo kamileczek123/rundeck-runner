@@ -32,7 +32,7 @@ dir (0600, runner-owned), bind-mounted as `/home/runner/secrets` in the containe
 | rendered file | secret-store key |
 | --- | --- |
 | `vault_pass` | `ansible_vault_pass` (byte-exact, no added newline) |
-| `gitea-credentials` | `gitea_credentials` (git credential store line) |
+| `git-credentials` | `git_credentials` (git credential store line; any git host) |
 | `infisical-credentials.yml` | `infisical_client_id` + `infisical_client_secret` |
 
 Rotation = update the secret in the store and re-run the stack deploy. `deploy_stack.sh`

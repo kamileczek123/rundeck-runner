@@ -10,22 +10,24 @@
 #   3. action is deploy|undeploy, dry_run is true|false
 #   4. secrets present (rendered at deploy from the secret store via stack_templates)
 #   5. single execution at a time (flock)
-#   6. inventory clone present / up to date; ref is an ancestor of origin/master;
+#   6. inventory clone present / up to date; ref is an ancestor of origin/HEAD;
 #      framework repo cloned / checked out at the pinned ref (option framework_ref)
 #   7. ini file exists; stack exists in that ini's group_vars stacks.yml
 #   8. run ansible-playbook with the runner overrides (see PROJECT.md / rel-spec)
 set -eu
 
 DEPLOY_DIR=/home/runner/deploy
-REPO="$DEPLOY_DIR/containers"
+REPO="$DEPLOY_DIR/inventory"
 # secrets rendered at deploy time by the inventory stack (stack_templates +
 # infisical_secrets) into the bind-mounted secrets dir
 SECRETS=/home/runner/secrets
 LOCK="$DEPLOY_DIR/.deploy.lock"
-INVENTORY_URL=https://https://forge.example.com/inventory.git
-DENYLIST=""
+# inventory repo: ANY git URL (GitHub, Gitea, mirror) via env; required
+INVENTORY_URL="${RUNNER_INVENTORY_URL:-}"
+# space-separated stack names the job must never deploy (runner's own stack etc.)
+DENYLIST="${RUNNER_DENYLIST:-}"
 
-host="" stacks_ini="" stack="" action="deploy" ref="origin/master" dry_run="false" framework_ref="main"
+host="" stacks_ini="" stack="" action="deploy" ref="origin/HEAD" dry_run="false" framework_ref="main"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -44,6 +46,7 @@ done
 [ -n "$host" ]       || { echo "deploy_stack: --host is required"       >&2; exit 2; }
 [ -n "$stacks_ini" ] || { echo "deploy_stack: --stacks-ini is required" >&2; exit 2; }
 [ -n "$stack" ]      || { echo "deploy_stack: --stack is required"      >&2; exit 2; }
+[ -n "$INVENTORY_URL" ] || { echo "deploy_stack: RUNNER_INVENTORY_URL is required (any git URL of the inventory repo)" >&2; exit 2; }
 
 # 2. denylist
 for deny in $DENYLIST; do
@@ -55,7 +58,7 @@ case "$action" in deploy|undeploy) ;; *) echo "deploy_stack: bad --action '$acti
 case "$dry_run" in true|false) ;; *) echo "deploy_stack: bad --dry-run '$dry_run'" >&2; exit 2 ;; esac
 
 # 4. secrets present (rendered at deploy from Infisical via stack_templates)
-for f in "$SECRETS/vault_pass" "$SECRETS/gitea-credentials" "$SECRETS/infisical-credentials.yml"; do
+for f in "$SECRETS/vault_pass" "$SECRETS/git-credentials" "$SECRETS/infisical-credentials.yml"; do
   [ -f "$f" ] || { echo "deploy_stack: missing $f (rendered at deploy from Infisical via stack_templates)" >&2; exit 7; }
 done
 
@@ -66,11 +69,11 @@ flock -n 9 || { echo "deploy_stack: another deploy is running" >&2; exit 4; }
 
 # 6. clone + ref
 if [ ! -d "$REPO/.git" ]; then
-  git -c credential.helper="store --file=$SECRETS/gitea-credentials" clone "$INVENTORY_URL" "$REPO"
+  git -c credential.helper="store --file=$SECRETS/git-credentials" clone "$INVENTORY_URL" "$REPO"
 fi
-git -c credential.helper="store --file=$SECRETS/gitea-credentials" -C "$REPO" fetch origin --prune --quiet
-git -C "$REPO" merge-base --is-ancestor "$ref" origin/master \
-  || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/master" >&2; exit 5; }
+git -c credential.helper="store --file=$SECRETS/git-credentials" -C "$REPO" fetch origin --prune --quiet
+git -C "$REPO" merge-base --is-ancestor "$ref" origin/HEAD \
+  || { echo "deploy_stack: ref '$ref' is not an ancestor of origin/HEAD" >&2; exit 5; }
 git -C "$REPO" checkout --detach "$ref" --quiet
 
 # 6b. framework roles (public GitHub repo; the inventory repo resolves

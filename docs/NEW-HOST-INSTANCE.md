@@ -24,7 +24,7 @@ Folder `<secret-store-path>` with:
 | secret key | content |
 | --- | --- |
 | `ansible_vault_pass` | vault password, byte-exact (verify size after render) |
-| `gitea_credentials` | git credential store line for the inventory repo |
+| `git_credentials` | git credential store line for the inventory repo (any git host) |
 | `infisical_client_id` / `infisical_client_secret` | secret-store client credentials |
 | `runner_host_key_ed25519` | pinned runner host key, PRIVATE half (exact keygen file bytes) |
 | `runner_host_key_ed25519_pub` | pinned runner host key, PUBLIC half (exact `.pub` file bytes) |

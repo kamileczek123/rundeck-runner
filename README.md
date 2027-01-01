@@ -40,7 +40,25 @@ The execution backend is two repos cloned inside the runner at run time:
 | `job/` | the Rundeck job: `deploy_stack.yaml` (job definition) + `deploy_stack.sh` (validation and execution) + `job/README.md` |
 | `docs/` | architecture, new-host onboarding, adding layers |
 | `resources/` | the `resources.yml` node snippet for your Rundeck server |
-| `.gitea/workflows/` or `.github/workflows/` | CI: build and push the image on `v*` tags |
+| `.gitea/workflows/` or `.github/workflows/` | CI: build and push the image on numeric tags (`X.Y.Z`) and on the `edge` branch; registry via variables/secrets |
+
+## Parameterization
+
+Nothing domain-specific is hardcoded. Configure through environment (set in the runner stack's
+compose env) and job options:
+
+| Env var | Meaning | Default |
+| --- | --- | --- |
+| `RUNNER_INVENTORY_URL` | git URL of the inventory repo (any forge: GitHub, Gitea, mirror) | required |
+| `RUNNER_DENYLIST` | space-separated stack names the job must never deploy | empty |
+| `RUNNER_FRAMEWORK_URL` | git URL of the framework repo (roles) | `https://github.com/kamileczek123/container-stack-deployer.git` |
+
+Job options: `host`, `stacks_ini`, `stack`, `action` (deploy/undeploy), `ref` (default
+`origin/HEAD`), `dry_run`, `framework_ref` (default `main`). The node filter in
+`job/deploy_stack.yaml` is the regex `rundeck-runner-.*`; adjust it to your node naming.
+
+**Tag convention:** numeric `X.Y.Z` everywhere — git tag = image tag = inventory pin, no `v`
+prefix. CI builds release tags and the `edge` branch (stage builds).
 
 ## Image
 

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.7.0
+
+- Full anonymization and parameterization: inventory repo URL via `RUNNER_INVENTORY_URL` (any
+  git forge), denylist via `RUNNER_DENYLIST`, clone dir `inventory`, ref default `origin/HEAD`,
+  rendered git-credentials file renamed `gitea-credentials` → `git-credentials`, node filter
+  regex `rundeck-runner-.*`, CI registry via variables/secrets with build-only fallback,
+  `.github/workflows/build.yml` added.
+- Tag convention: numeric `X.Y.Z` (no `v` prefix) for git tags, image tags and inventory pins;
+  CI builds release tags and the `edge` branch (stage builds).
+
+## 1.6.0
+
+- Public generic documentation (README, PROJECT, CHANGELOG, docs/); the framework repo
+  `kamileczek123/container-stack-deployer` documented as the roles backend; job option
+  `framework_ref` (default `main`) pins the framework ref per run; `RUNNER_FRAMEWORK_URL`
+  overrides the framework URL.
+
 ## 1.5.0
 
 - `StrictHostKeyChecking=accept-new` in the runner-local ansible config: runner → target host

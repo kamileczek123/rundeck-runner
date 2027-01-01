@@ -1,0 +1,47 @@
+name: build-and-push
+
+# Builds the runner image on numeric release tags (X.Y.Z) and on the `edge`
+# branch (stage builds for internal testing).
+#
+# Registry is configured through repository variables/secrets so the same
+# workflow works on any forge:
+#   vars.REGISTRY_URL      e.g. ghcr.io/<owner> or your Gitea/Harbor registry
+#   secrets.REGISTRY_USER  registry username
+#   secrets.REGISTRY_TOKEN registry token (scope write:package)
+# Without those secrets the workflow builds only (no push), so forks can use
+# it as a plain CI build.
+
+on:
+  push:
+    tags:
+      - '[0-9]*'
+    branches:
+      - edge
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute image tag
+        id: tag
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=edge" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build image
+        run: |
+          docker build -f build/Dockerfile \
+            -t "${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}" .
+
+      - name: Log in to the registry
+        if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${{ vars.REGISTRY_URL }}" -u "${{ secrets.REGISTRY_USER }}" --password-stdin
+
+      - name: Push image
+        if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
+        run: docker push "${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}"

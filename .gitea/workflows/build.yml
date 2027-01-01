@@ -1,13 +1,19 @@
 name: build-and-push
 
-# Builds the runner image and pushes it to the Gitea registry on a v* tag.
-# TODO(owner): confirm the acts runner label and create the REGISTRY_TOKEN secret
-# (scope write:package) in repo settings.
+# Builds the runner image on numeric release tags (X.Y.Z) and on the `edge`
+# branch (stage builds for internal testing). Registry is configured through
+# repository variables/secrets so the workflow works on any forge; without
+# them the workflow builds only (no push).
+#   vars.REGISTRY_URL      e.g. your Gitea/Harbor/ghcr registry
+#   secrets.REGISTRY_USER  registry username
+#   secrets.REGISTRY_TOKEN registry token (scope write:package)
 
 on:
   push:
     tags:
-      - 'v*'
+      - '[0-9]*'
+    branches:
+      - edge
 
 jobs:
   build:
@@ -15,13 +21,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Log in to the Gitea registry
-        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login forge.example.com -u "${{ gitea.actor }}" --password-stdin
-
-      - name: Build and push
+      - name: Compute image tag
+        id: tag
         run: |
-          TAG="${GITHUB_REF#refs/tags/}"
-          TAG="${TAG#v}"
-          IMAGE="forge.example.com/example/rundeck-runner:${TAG}"
-          docker build -f build/Dockerfile -t "$IMAGE" .
-          docker push "$IMAGE"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            echo "value=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=edge" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build image
+        run: |
+          docker build -f build/Dockerfile \
+            -t "${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}" .
+
+      - name: Log in to the registry
+        if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
+        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${{ vars.REGISTRY_URL }}" -u "${{ secrets.REGISTRY_USER }}" --password-stdin
+
+      - name: Push image
+        if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
+        run: docker push "${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}"

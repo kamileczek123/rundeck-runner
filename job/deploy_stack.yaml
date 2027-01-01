@@ -1,5 +1,5 @@
 - defaultTab: nodes
-  description: 'Deploy or undeploy one example/inventory stack from the runner (single node).'
+  description: 'Deploy or undeploy one stack from the inventory repo via the runner (single node).'
   executionEnabled: true
   id: 7c1e5a2b-9d34-4f6a-8b21-5e0a3c7d9f42
   loglevel: INFO
@@ -12,7 +12,7 @@
       rankOrder: ascending
       successOnEmptyNodeFilter: false
       threadcount: '1'
-    filter: rundeck-runner-example
+    filter: rundeck-runner-.*
   nodesSelectedByDefault: true
   options:
   - name: host
