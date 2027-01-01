@@ -5,7 +5,10 @@ name: build-and-push
 #
 # Registry is configured through repository variables/secrets so the same
 # workflow works on any forge:
-#   vars.REGISTRY_URL      e.g. ghcr.io/<owner> or your Gitea/Harbor registry
+#   vars.REGISTRY_URL      e.g. ghcr.io/<owner> or your Gitea/Harbor registry;
+#                          may include a namespace path (docker.io/<owner>,
+#                          gitea.example.com/<user>) — login targets the host
+#                          part, the image reference keeps the full path
 #   secrets.REGISTRY_USER  registry username
 #   secrets.REGISTRY_TOKEN registry token (scope write:package)
 # Without those secrets the workflow builds only (no push), so forks can use
@@ -45,7 +48,10 @@ jobs:
 
       - name: Log in to the registry
         if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
-        run: echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "${{ vars.REGISTRY_URL }}" -u "${{ secrets.REGISTRY_USER }}" --password-stdin
+        run: |
+          HOST="${{ vars.REGISTRY_URL }}"
+          HOST="${HOST%%/*}"
+          echo "${{ secrets.REGISTRY_TOKEN }}" | docker login "$HOST" -u "${{ secrets.REGISTRY_USER }}" --password-stdin
 
       - name: Push image
         if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
