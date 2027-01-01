@@ -16,6 +16,10 @@
 #   8. run ansible-playbook with the runner overrides (see PROJECT.md / rel-spec)
 set -eu
 
+# Container configuration (compose `environment:`) reaches this ssh session through the
+# file the entrypoint writes at container start; source it before reading the defaults.
+if [ -f /home/runner/runner.env ]; then . /home/runner/runner.env; fi
+
 DEPLOY_DIR=/home/runner/deploy
 REPO="$DEPLOY_DIR/inventory"
 # secrets rendered at deploy time by the inventory stack (stack_templates +

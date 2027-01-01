@@ -21,4 +21,14 @@ mkdir -p "$RUNNER_SSH"
 chown runner:runner "$RUNNER_SSH"
 chmod 700 "$RUNNER_SSH"
 
+# ssh sessions do not inherit the PID 1 environment (compose `environment:`), so the
+# job script sources RUNNER_* values from this file instead. Values are single-quoted
+# (portable: dash has no printf %q).
+env | grep '^RUNNER_' | while IFS='=' read -r k v; do
+  esc=$(printf '%s' "$v" | sed "s/'/'\\\\''/g")
+  printf "%s='%s'\n" "$k" "$esc"
+done > /home/runner/runner.env
+chown runner:runner /home/runner/runner.env
+chmod 600 /home/runner/runner.env
+
 exec /usr/sbin/sshd -D -e
