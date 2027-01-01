@@ -32,8 +32,13 @@ jobs:
 
       - name: Build image
         run: |
-          docker build -f build/Dockerfile \
-            -t "${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}" .
+          if [ -n "${{ vars.REGISTRY_URL }}" ]; then
+            IMAGE="${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}"
+          else
+            IMAGE="rundeck-runner:${{ steps.tag.outputs.value }}"
+          fi
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+          docker build -f build/Dockerfile -t "$IMAGE" .
 
       - name: Log in to the registry
         if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
@@ -41,4 +46,4 @@ jobs:
 
       - name: Push image
         if: vars.REGISTRY_URL != '' && secrets.REGISTRY_TOKEN != ''
-        run: docker push "${{ vars.REGISTRY_URL }}/rundeck-runner:${{ steps.tag.outputs.value }}"
+        run: docker push "$IMAGE"
